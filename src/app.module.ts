@@ -7,6 +7,7 @@ import { FriendsController } from './controllers/friends.controller.js';
 import { FriendsService } from './services/friends.service.js';
 import { UsersRepository } from './repositories/users.repository.js';
 import { MetasRepository } from './repositories/metas.repository.js';
+import { FriendsRepository } from './repositories/friends.repository.js';
 
 @Module({
   imports: [],
@@ -17,6 +18,7 @@ import { MetasRepository } from './repositories/metas.repository.js';
     FriendsService,
     UsersRepository,
     MetasRepository,
+    FriendsRepository,
   ],
 })
 export class AppModule {}
