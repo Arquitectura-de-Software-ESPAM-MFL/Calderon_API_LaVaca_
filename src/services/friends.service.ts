@@ -12,12 +12,14 @@ import type {
 } from '../entities/friends.entity.js';
 import { FriendsRepository } from '../repositories/friends.repository.js';
 import { UsersRepository } from '../repositories/users.repository.js';
+import { NotificationsService } from './notifications.service.js';
 
 @Injectable()
 export class FriendsService {
   constructor(
     private readonly friendsRepository: FriendsRepository,
     private readonly usersRepository: UsersRepository,
+    private readonly notificationsService: NotificationsService,
   ) {}
 
   sendRequest(dto: SendFriendRequestDto): FriendRequest {
@@ -46,7 +48,7 @@ export class FriendsService {
     }
 
     const now = new Date().toISOString();
-    return this.friendsRepository.save({
+    const request = this.friendsRepository.save({
       id: randomUUID(),
       solicitanteId,
       receptorId,
@@ -54,6 +56,14 @@ export class FriendsService {
       fechaSolicitud: now,
       updatedAt: now,
     });
+
+    this.notificationsService.send({
+      destinatarioId: receptorId,
+      tipo: 'SOLICITUD',
+      mensaje: 'Tienes una nueva solicitud de amistad',
+    });
+
+    return request;
   }
 
   accept(id: string, usuarioId: string): FriendRequest {

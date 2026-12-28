@@ -9,12 +9,16 @@ import type { CreateMetaDto } from '../dtos/metas/create-meta.dto.js';
 import type { UpdateMetaDto } from '../dtos/metas/update-meta.dto.js';
 import type { Meta, MetaEstado, MetaMoneda } from '../entities/metas.entity.js';
 import { MetasRepository } from '../repositories/metas.repository.js';
+import { NotificationsService } from './notifications.service.js';
 
 const MONEDAS_VALIDAS: MetaMoneda[] = ['USD', 'EUR', 'MXN', 'COP'];
 
 @Injectable()
 export class MetasService {
-  constructor(private readonly metasRepository: MetasRepository) {}
+  constructor(
+    private readonly metasRepository: MetasRepository,
+    private readonly notificationsService: NotificationsService,
+  ) {}
 
   create(dto: CreateMetaDto): Meta {
     if (!dto.nombre?.trim()) {
@@ -148,13 +152,19 @@ export class MetasService {
       return meta;
     }
 
-    const updated: Meta = {
+    const updated = this.metasRepository.update(id, {
       ...meta,
       participantes: [...meta.participantes, usuarioId],
       updatedAt: new Date().toISOString(),
-    };
+    });
 
-    return this.metasRepository.update(id, updated);
+    this.notificationsService.send({
+      destinatarioId: usuarioId,
+      tipo: 'INVITACION',
+      mensaje: `Te invitaron a la vaca "${meta.nombre}"`,
+    });
+
+    return updated;
   }
 
   getShareInfo(id: string) {

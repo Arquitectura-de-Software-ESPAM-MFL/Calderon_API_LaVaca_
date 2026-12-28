@@ -1,14 +1,17 @@
 import { BadRequestException } from '@nestjs/common';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { MetasRepository } from '../repositories/metas.repository.js';
+import { NotificationsRepository } from '../repositories/notifications.repository.js';
 import { MetasService } from './metas.service.js';
+import { NotificationsService } from './notifications.service.js';
 
 describe('MetasService', () => {
   let service: MetasService;
+  let notifications: NotificationsService;
 
   beforeEach(() => {
-    const repo = new MetasRepository();
-    service = new MetasService(repo);
+    notifications = new NotificationsService(new NotificationsRepository());
+    service = new MetasService(new MetasRepository(), notifications);
   });
 
   it('debe crear una meta con valores por defecto y calcular progreso', () => {
@@ -62,6 +65,7 @@ describe('MetasService', () => {
     // No debe duplicar si se vuelve a invitar
     const sinDuplicado = service.inviteParticipant(meta.id, 'user-2');
     expect(sinDuplicado.participantes).toHaveLength(1);
+    expect(notifications.listByUsuario('user-2')).toHaveLength(1);
 
     const share = service.getShareInfo(meta.id);
     expect(share.enlaceCompartir).toContain(meta.id);
