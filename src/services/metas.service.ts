@@ -1,94 +1,194 @@
 import {
   BadRequestException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { MetasRepository } from '../repositories/metas.repository.js';
+import { randomUUID } from 'node:crypto';
 import type { CreateMetaDto } from '../dtos/metas/create-meta.dto.js';
 import type { UpdateMetaDto } from '../dtos/metas/update-meta.dto.js';
-import type { Meta, MetaEstado } from '../entities/metas.entity.js';
+import type { Meta, MetaEstado, MetaMoneda } from '../entities/metas.entity.js';
+import { MetasRepository } from '../repositories/metas.repository.js';
 
-const MONEDAS_VALIDAS = new Set(['USD', 'EUR', 'MXN']);
+const MONEDAS_VALIDAS: MetaMoneda[] = ['USD', 'EUR', 'MXN', 'COP'];
 
 @Injectable()
 export class MetasService {
   constructor(private readonly metasRepository: MetasRepository) {}
 
   create(dto: CreateMetaDto): Meta {
-    this.validarMontoYMoneda(dto.montoMeta, dto.moneda);
     if (!dto.nombre?.trim()) {
-      throw new BadRequestException('El nombre de la vaca/meta es obligatorio');
+      throw new BadRequestException('El nombre de la meta es obligatorio');
     }
-    return this.metasRepository.create({
-      ...dto,
+    if (!Number.isFinite(dto.montoMeta) || dto.montoMeta <= 0) {
+      throw new BadRequestException('El montoMeta debe ser mayor a 0');
+    }
+    if (!MONEDAS_VALIDAS.includes(dto.moneda)) {
+      throw new BadRequestException(
+        `Moneda inválida. Permitidas: ${MONEDAS_VALIDAS.join(', ')}`,
+      );
+    }
+    if (!dto.creadorId?.trim()) {
+      throw new BadRequestException('El creadorId es obligatorio');
+    }
+    if (dto.estado && !['BORRADOR', 'ABIERTA'].includes(dto.estado)) {
+      throw new BadRequestException(
+        'Una meta solo puede crearse en BORRADOR o ABIERTA',
+      );
+    }
+
+    const now = new Date().toISOString();
+    const meta: Meta = {
+      id: randomUUID(),
+      creadorId: dto.creadorId,
       nombre: dto.nombre.trim(),
-    });
+      descripcion: dto.descripcion?.trim(),
+      imagenes: dto.imagenes ?? [],
+      montoMeta: dto.montoMeta,
+      moneda: dto.moneda,
+      fechaLimite: dto.fechaLimite,
+      participantes: [],
+      estado: dto.estado ?? 'ABIERTA',
+      createdAt: now,
+      updatedAt: now,
+    };
+
+    return this.metasRepository.create(meta);
   }
 
-  findAll(creadorId?: string, estado?: MetaEstado): Meta[] {
-    return this.metasRepository.findAll({ creadorId, estado });
+  findAll(filters?: { creadorId?: string; estado?: MetaEstado }): Meta[] {
+    return this.metasRepository.findAll(filters);
   }
 
-  findOne(id: string): Meta {
+  findById(id: string): Meta {
     const meta = this.metasRepository.findById(id);
     if (!meta) {
-      throw new NotFoundException(`Meta/vaca con id ${id} no encontrada`);
+      throw new NotFoundException(`Meta con id ${id} no encontrada`);
     }
     return meta;
   }
 
-  getProgress(id: string, montoRecaudado = 0) {
-    const meta = this.findOne(id);
-    const recaudado = Math.max(0, montoRecaudado);
-    const porcentaje =
-      meta.montoMeta > 0 ? Math.min(100, (recaudado / meta.montoMeta) * 100) : 0;
-    const faltante = Math.max(0, meta.montoMeta - recaudado);
+  update(id: string, dto: UpdateMetaDto): Meta {
+    const meta = this.findById(id);
 
+    if (meta.estado === 'CERRADA' || meta.estado === 'CANCELADA') {
+      throw new BadRequestException(
+        `No se puede modificar una meta en estado ${meta.estado}`,
+      );
+    }
+    if (dto.estado === 'CERRADA') {
+      throw new BadRequestException(
+        'Para cerrar la vaca usa la opción de cerrar',
+      );
+    }
+    if (
+      dto.montoMeta !== undefined &&
+      (!Number.isFinite(dto.montoMeta) || dto.montoMeta <= 0)
+    ) {
+      throw new BadRequestException('El montoMeta debe ser mayor a 0');
+    }
+    if (dto.nombre !== undefined && !dto.nombre.trim()) {
+      throw new BadRequestException('El nombre no puede estar vacío');
+    }
+    if (dto.moneda !== undefined && !MONEDAS_VALIDAS.includes(dto.moneda)) {
+      throw new BadRequestException(
+        `Moneda inválida. Permitidas: ${MONEDAS_VALIDAS.join(', ')}`,
+      );
+    }
+
+    const updated: Meta = {
+      ...meta,
+      ...(dto.nombre !== undefined ? { nombre: dto.nombre.trim() } : {}),
+      ...(dto.descripcion !== undefined
+        ? { descripcion: dto.descripcion.trim() }
+        : {}),
+      ...(dto.imagenes !== undefined ? { imagenes: dto.imagenes } : {}),
+      ...(dto.montoMeta !== undefined ? { montoMeta: dto.montoMeta } : {}),
+      ...(dto.moneda !== undefined ? { moneda: dto.moneda } : {}),
+      ...(dto.fechaLimite !== undefined
+        ? { fechaLimite: dto.fechaLimite }
+        : {}),
+      ...(dto.estado !== undefined ? { estado: dto.estado } : {}),
+      updatedAt: new Date().toISOString(),
+    };
+
+    return this.metasRepository.update(id, updated);
+  }
+
+  close(id: string, usuarioId: string): Meta {
+    const meta = this.findById(id);
+
+    if (meta.creadorId !== usuarioId) {
+      throw new ForbiddenException('Solo quien creó la vaca puede cerrarla');
+    }
+    if (meta.estado === 'CERRADA' || meta.estado === 'CANCELADA') {
+      throw new BadRequestException(`La meta ya está ${meta.estado}`);
+    }
+
+    return this.metasRepository.update(id, {
+      ...meta,
+      estado: 'CERRADA',
+      updatedAt: new Date().toISOString(),
+    });
+  }
+
+  inviteParticipant(id: string, usuarioId: string): Meta {
+    if (!usuarioId?.trim()) {
+      throw new BadRequestException('El usuarioId es obligatorio');
+    }
+
+    const meta = this.findById(id);
+    if (meta.estado === 'CERRADA' || meta.estado === 'CANCELADA') {
+      throw new BadRequestException(
+        `No se pueden invitar participantes a una meta en estado ${meta.estado}`,
+      );
+    }
+
+    if (meta.participantes.includes(usuarioId)) {
+      return meta;
+    }
+
+    const updated: Meta = {
+      ...meta,
+      participantes: [...meta.participantes, usuarioId],
+      updatedAt: new Date().toISOString(),
+    };
+
+    return this.metasRepository.update(id, updated);
+  }
+
+  getShareInfo(id: string) {
+    const meta = this.findById(id);
     return {
       metaId: meta.id,
-      estado: meta.estado,
-      moneda: meta.moneda,
+      nombre: meta.nombre,
       montoMeta: meta.montoMeta,
-      montoRecaudado: recaudado,
-      faltante,
-      porcentaje: Number(porcentaje.toFixed(2)),
-      metaAlcanzada: recaudado >= meta.montoMeta,
+      moneda: meta.moneda,
+      estado: meta.estado,
+      enlaceCompartir: `https://lavaca.app/metas/${meta.id}`,
+      mensaje: `¡Únete a la vaca "${meta.nombre}"! Meta: ${meta.montoMeta} ${meta.moneda}.`,
     };
   }
 
-  update(id: string, dto: UpdateMetaDto): Meta {
-    const current = this.findOne(id);
-    if (current.estado === 'CERRADA') {
-      throw new BadRequestException('No se puede editar una vaca/meta cerrada');
-    }
-    if (dto.montoMeta !== undefined || dto.moneda !== undefined) {
-      this.validarMontoYMoneda(
-        dto.montoMeta ?? current.montoMeta,
-        dto.moneda ?? current.moneda,
-      );
-    }
-    const updated = this.metasRepository.update(id, dto);
-    if (!updated) {
-      throw new NotFoundException(`Meta/vaca con id ${id} no encontrada`);
-    }
-    return updated;
-  }
+  getProgress(id: string, totalAportado = 0) {
+    const meta = this.findById(id);
+    const porcentaje =
+      meta.montoMeta > 0
+        ? Math.min(
+            100,
+            Number(((totalAportado / meta.montoMeta) * 100).toFixed(2)),
+          )
+        : 0;
+    const restante = Math.max(0, meta.montoMeta - totalAportado);
 
-  cerrar(id: string): Meta {
-    this.findOne(id);
-    const updated = this.metasRepository.update(id, { estado: 'CERRADA' });
-    if (!updated) {
-      throw new NotFoundException(`Meta/vaca con id ${id} no encontrada`);
-    }
-    return updated;
-  }
-
-  private validarMontoYMoneda(monto: number, moneda: string) {
-    if (typeof monto !== 'number' || Number.isNaN(monto) || monto <= 0) {
-      throw new BadRequestException('El monto meta debe ser mayor a 0');
-    }
-    if (!MONEDAS_VALIDAS.has(moneda)) {
-      throw new BadRequestException('Moneda inválida (use USD, EUR o MXN)');
-    }
+    return {
+      metaId: meta.id,
+      montoMeta: meta.montoMeta,
+      totalAportado,
+      restante,
+      porcentaje,
+      moneda: meta.moneda,
+      metaAlcanzada: totalAportado >= meta.montoMeta,
+    };
   }
 }
