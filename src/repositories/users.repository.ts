@@ -47,4 +47,15 @@ export class UsersRepository {
 
         user.updatedAt = new Date();
     }
+    blockUser(user: UsersEntity) {
+        user.blocked = true;
+        user.updatedAt = new Date();
+        return user;
+    }
+
+    unblockUser(user: UsersEntity) {
+        user.blocked = false;
+        user.updatedAt = new Date();
+        return user;
+    }
 }

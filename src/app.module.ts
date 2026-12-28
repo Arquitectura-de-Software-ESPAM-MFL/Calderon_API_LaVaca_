@@ -16,6 +16,8 @@ import { AportesRepository } from './repositories/aportes.repository.js';
 import { NotificationsRepository } from './repositories/notifications.repository.js';
 import { AuthController } from './controllers/auth.controller.js';
 import { AuthService } from './services/auth.service.js';
+import { AdministrationService } from './services/administration/administration.service.js';
+import { AdministrationController } from './controllers/administration/administration.controller.js';
 
 @Module({
   imports: [],
@@ -26,6 +28,7 @@ import { AuthService } from './services/auth.service.js';
     AportesController,
     NotificationsController,
     AuthController,
+    AdministrationController,
   ],
   providers: [
     UsersService,
@@ -39,6 +42,7 @@ import { AuthService } from './services/auth.service.js';
     AportesRepository,
     NotificationsRepository,
     AuthService,
+    AdministrationService,
   ],
 })
 export class AppModule {}
