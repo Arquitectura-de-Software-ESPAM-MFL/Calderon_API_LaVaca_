@@ -61,7 +61,7 @@ src/
 ├── services/
 ├── repositories/
 ├── entities/
-├── dto/
+├── dtos/
 ├── app.module.ts
 └── main.ts
 ```
