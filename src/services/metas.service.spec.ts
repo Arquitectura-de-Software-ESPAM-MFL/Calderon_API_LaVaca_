@@ -1,56 +1,91 @@
-import { describe, expect, it, beforeEach } from 'vitest';
-import { BadRequestException, NotFoundException } from '@nestjs/common';
-import { MetasService } from './metas.service.js';
+import { BadRequestException } from '@nestjs/common';
+import { beforeEach, describe, expect, it } from 'vitest';
 import { MetasRepository } from '../repositories/metas.repository.js';
+import { MetasService } from './metas.service.js';
 
 describe('MetasService', () => {
   let service: MetasService;
 
   beforeEach(() => {
-    service = new MetasService(new MetasRepository());
+    const repo = new MetasRepository();
+    service = new MetasService(repo);
   });
 
-  it('crea una vaca/meta válida y calcula su progreso', () => {
+  it('debe crear una meta con valores por defecto y calcular progreso', () => {
     const meta = service.create({
       creadorId: 'user-1',
       nombre: 'Viaje a la playa',
       montoMeta: 500,
-      moneda: 'USD',
-      fechaLimite: '2027-06-01',
+      moneda: 'COP',
+      fechaLimite: '2026-12-31',
+      imagenes: ['https://ejemplo.com/playa.jpg'],
     });
 
+    expect(meta.id).toBeDefined();
     expect(meta.estado).toBe('ABIERTA');
-    const progreso = service.getProgress(meta.id, 125);
-    expect(progreso.porcentaje).toBe(25);
-    expect(progreso.faltante).toBe(375);
+    expect(meta.imagenes).toHaveLength(1);
+    expect(meta.participantes).toEqual([]);
+
+    const progreso = service.getProgress(meta.id, 250);
+    expect(progreso.porcentaje).toBe(50);
+    expect(progreso.restante).toBe(250);
+    expect(progreso.metaAlcanzada).toBe(false);
   });
 
-  it('rechaza montos menores o iguales a 0', () => {
+  it('debe rechazar montos inválidos', () => {
     expect(() =>
       service.create({
         creadorId: 'user-1',
         nombre: 'Meta inválida',
         montoMeta: 0,
         moneda: 'USD',
-        fechaLimite: '2027-06-01',
+        fechaLimite: '2026-12-31',
       }),
     ).toThrow(BadRequestException);
   });
 
-  it('impide editar una vaca/meta después de cerrarla', () => {
+  it('debe permitir crear en BORRADOR, invitar participantes y generar info para compartir', () => {
     const meta = service.create({
       creadorId: 'user-1',
-      nombre: 'Cena navideña',
+      nombre: 'Cumpleaños',
       montoMeta: 200,
       moneda: 'USD',
-      fechaLimite: '2027-12-20',
+      fechaLimite: '2026-11-30',
+      estado: 'BORRADOR',
     });
 
-    service.cerrar(meta.id);
+    expect(meta.estado).toBe('BORRADOR');
 
-    expect(() => service.update(meta.id, { nombre: 'Nuevo nombre' })).toThrow(
+    const conInvitado = service.inviteParticipant(meta.id, 'user-2');
+    expect(conInvitado.participantes).toContain('user-2');
+
+    // No debe duplicar si se vuelve a invitar
+    const sinDuplicado = service.inviteParticipant(meta.id, 'user-2');
+    expect(sinDuplicado.participantes).toHaveLength(1);
+
+    const share = service.getShareInfo(meta.id);
+    expect(share.enlaceCompartir).toContain(meta.id);
+  });
+
+  it('debe permitir cerrar solo al creador y bloquear la meta CERRADA', () => {
+    const meta = service.create({
+      creadorId: 'user-1',
+      nombre: 'Regalo',
+      montoMeta: 100,
+      moneda: 'EUR',
+      fechaLimite: '2026-10-15',
+    });
+
+    expect(() => service.close(meta.id, 'user-2')).toThrow(
+      'Solo quien creó la vaca puede cerrarla',
+    );
+    expect(service.close(meta.id, 'user-1').estado).toBe('CERRADA');
+
+    expect(() => service.update(meta.id, { nombre: 'Otro' })).toThrow(
       BadRequestException,
     );
-    expect(() => service.findOne('no-existe')).toThrow(NotFoundException);
+    expect(() => service.inviteParticipant(meta.id, 'user-3')).toThrow(
+      BadRequestException,
+    );
   });
 });
