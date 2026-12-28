@@ -1,8 +1,10 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { RegisterDto } from '../dtos/auth/register.dto.js';
 import { FriendsRepository } from '../repositories/friends.repository.js';
+import { NotificationsRepository } from '../repositories/notifications.repository.js';
 import { UsersRepository } from '../repositories/users.repository.js';
 import { FriendsService } from './friends.service.js';
+import { NotificationsService } from './notifications.service.js';
 
 describe('FriendsService', () => {
   let service: FriendsService;
@@ -12,7 +14,11 @@ describe('FriendsService', () => {
     const users = new UsersRepository();
     users.create({ email: 'ana@test.com' } as RegisterDto);
     users.create({ email: 'luis@test.com' } as RegisterDto);
-    service = new FriendsService(new FriendsRepository(), users);
+    service = new FriendsService(
+      new FriendsRepository(),
+      users,
+      new NotificationsService(new NotificationsRepository()),
+    );
   });
 
   it('debe enviar y aceptar una solicitud', () => {

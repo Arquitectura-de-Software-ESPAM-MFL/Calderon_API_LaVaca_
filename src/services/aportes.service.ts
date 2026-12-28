@@ -11,8 +11,10 @@ import type {
   AporteEstado,
   MetodoAporte,
 } from '../entities/aportes.entity.js';
+import type { NotificationTipo } from '../entities/notifications.entity.js';
 import { AportesRepository } from '../repositories/aportes.repository.js';
 import { MetasService } from './metas.service.js';
+import { NotificationsService } from './notifications.service.js';
 
 const METODOS_VALIDOS: MetodoAporte[] = ['TRANSFERENCIA', 'EFECTIVO', 'TARJETA'];
 
@@ -21,6 +23,7 @@ export class AportesService {
   constructor(
     private readonly aportesRepository: AportesRepository,
     private readonly metasService: MetasService,
+    private readonly notificationsService: NotificationsService,
   ) {}
 
   create(dto: CreateAporteDto): Aporte {
@@ -54,7 +57,26 @@ export class AportesService {
   }
 
   approve(id: string, usuarioId: string): Aporte {
-    return this.review(id, usuarioId, 'APROBADO');
+    const aporte = this.review(id, usuarioId, 'APROBADO');
+    const meta = this.metasService.findById(aporte.metaId);
+
+    this.avisar(
+      aporte.metaId,
+      'APORTE',
+      `Se confirmó un aporte de ${aporte.monto} ${meta.moneda} en la vaca "${meta.nombre}"`,
+    );
+
+    // Avisa solo con el aporte que completa la meta
+    const total = this.getSummary(aporte.metaId).totalAportado;
+    if (total >= meta.montoMeta && total - aporte.monto < meta.montoMeta) {
+      this.avisar(
+        aporte.metaId,
+        'META_ALCANZADA',
+        `La vaca "${meta.nombre}" alcanzó su meta`,
+      );
+    }
+
+    return aporte;
   }
 
   reject(id: string, usuarioId: string): Aporte {
@@ -71,6 +93,15 @@ export class AportesService {
       .filter((a) => a.estado === 'APROBADO')
       .reduce((suma, a) => suma + a.monto, 0);
     return this.metasService.getProgress(metaId, total);
+  }
+
+  private avisar(metaId: string, tipo: NotificationTipo, mensaje: string) {
+    const meta = this.metasService.findById(metaId);
+    const destinatarios = new Set([meta.creadorId, ...meta.participantes]);
+
+    for (const destinatarioId of destinatarios) {
+      this.notificationsService.send({ destinatarioId, tipo, mensaje });
+    }
   }
 
   private review(id: string, usuarioId: string, estado: AporteEstado): Aporte {

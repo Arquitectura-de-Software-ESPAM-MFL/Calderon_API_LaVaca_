@@ -7,10 +7,13 @@ import { FriendsController } from './controllers/friends.controller.js';
 import { FriendsService } from './services/friends.service.js';
 import { AportesController } from './controllers/aportes.controller.js';
 import { AportesService } from './services/aportes.service.js';
+import { NotificationsController } from './controllers/notifications.controller.js';
+import { NotificationsService } from './services/notifications.service.js';
 import { UsersRepository } from './repositories/users.repository.js';
 import { MetasRepository } from './repositories/metas.repository.js';
 import { FriendsRepository } from './repositories/friends.repository.js';
 import { AportesRepository } from './repositories/aportes.repository.js';
+import { NotificationsRepository } from './repositories/notifications.repository.js';
 
 @Module({
   imports: [],
@@ -19,16 +22,19 @@ import { AportesRepository } from './repositories/aportes.repository.js';
     MetasController,
     FriendsController,
     AportesController,
+    NotificationsController,
   ],
   providers: [
     UsersService,
     MetasService,
     FriendsService,
     AportesService,
+    NotificationsService,
     UsersRepository,
     MetasRepository,
     FriendsRepository,
     AportesRepository,
+    NotificationsRepository,
   ],
 })
 export class AppModule {}
