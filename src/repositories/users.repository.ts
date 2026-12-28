@@ -33,6 +33,10 @@ export class UsersRepository {
         return this.users.find(user => user.email === email);
     }
 
+    findById(id: string) {
+        return this.users.find(user => String(user.id) === id);
+    }
+
     updatePassword(user: UsersEntity, password: string) {
         user.password = password;
         user.updatedAt = new Date();
